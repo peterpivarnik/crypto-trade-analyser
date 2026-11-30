@@ -36,10 +36,10 @@ public class CancelService {
      * @param exchangeInfo  exchange info
      */
     public void cancelTrade(List<OrderWrapper> orderWrappers, ExchangeInfo exchangeInfo) {
-        logger.log(
-            "***** ***** Cancel biggest order due all orders having negative remaining waiting time ***** *****");
+        logger.log("***** ***** Cancel order with the lowest loss due to no other possible trade ***** *****");
+        // Order with the lowest loss is sold, so the loss is small and freed BTC let the trading continue
         orderWrappers.stream()
-                     .max(Comparator.comparing(OrderWrapper::getCurrentBtcAmount))
+                     .min(Comparator.comparing(OrderWrapper::getOrderPricePercentage))
                      .ifPresent(orderWrapper -> cancelAndSell(orderWrapper, exchangeInfo));
     }
 

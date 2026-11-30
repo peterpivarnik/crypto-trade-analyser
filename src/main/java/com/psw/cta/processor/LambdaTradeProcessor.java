@@ -282,8 +282,7 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
     }
 
     private boolean shouldCancelTrade(List<OrderWrapper> orderWrappers, BigDecimal myBtcBalance) {
-        return isBtcBalanceBelowMinToExtract(myBtcBalance)
-               && allOlderThanDay(orderWrappers)
+        return allOlderThanDay(orderWrappers)
                && allRemainWaitingTimeLessThanZero(orderWrappers)
                && allNeededBtcAmountBiggerThanMyBtcBalance(orderWrappers, myBtcBalance);
     }

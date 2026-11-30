@@ -165,6 +165,14 @@ class LambdaTradeProcessorTest {
     }
 
     @Test
+    void shouldCancelTradeWhenBtcBalanceIsAboveMinimumButOrderIsTooSmallToExtractAndRebuy() {
+        tradeOldOrder("0.00011", "2", "0.0002", "0.00022");
+
+        verify(extractService, never()).extractOnlyFirstOrder(any(), any());
+        verify(cancelService).cancelTrade(any(), eq(exchangeInfo));
+    }
+
+    @Test
     void shouldNotCancelTradeWhenOrderIsNotOlderThanDay() {
         tradeOrder("0.00011", "10", "0.00019999", "0.0011", 1L);
 

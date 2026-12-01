@@ -1,6 +1,7 @@
 package com.psw.cta.processor.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -87,6 +88,18 @@ class ExtractServiceTest {
     }
 
     @Test
+    void shouldNotExtractOrderWithoutMinProfit() {
+        OrderWrapper orderCloseToSell = order(BIG_ORDER, "0.4");
+        when(orderCloseToSell.hasMinProfit()).thenReturn(false);
+        OrderWrapper order = order(BIG_ORDER, "2.4");
+
+        List<OrderWrapper> ordersToExtract = ExtractService.getOrdersToExtract(List.of(orderCloseToSell, order),
+                                                                                new BigDecimal("0.0087"));
+
+        assertThat(ordersToExtract).containsExactly(order);
+    }
+
+    @Test
     void shouldCountSmallOrderFromSplitAsSmallPart() {
         OrderWrapper splitOrder = order("0.0005", "11");
         OrderWrapper secondSplitOrder = order("0.0004", "11");
@@ -104,6 +117,7 @@ class ExtractServiceTest {
         OrderWrapper orderWrapper = mock(OrderWrapper.class);
         when(orderWrapper.getOrderBtcAmount()).thenReturn(new BigDecimal(orderBtcAmount));
         when(orderWrapper.getOrderPricePercentage()).thenReturn(new BigDecimal(orderPricePercentage));
+        lenient().when(orderWrapper.hasMinProfit()).thenReturn(true);
         return orderWrapper;
     }
 }

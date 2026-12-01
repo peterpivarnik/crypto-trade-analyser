@@ -151,6 +151,13 @@ class LambdaTradeProcessorTest {
     }
 
     @Test
+    void shouldNotExtractOrderCloseToSellWithoutMinProfit() {
+        tradeOldOrder("0.0001004", "10", "0.001", "0.001004");
+
+        verify(extractService, never()).extractOrders(any(), any());
+    }
+
+    @Test
     void shouldNotExtractOrderBelowMinOrderAmountToExtract() {
         tradeOrder("0.00011", "4.5", "0.0002", "0.000495", 1L);
 

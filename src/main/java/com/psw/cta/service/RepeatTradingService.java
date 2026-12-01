@@ -1,7 +1,6 @@
 package com.psw.cta.service;
 
 import static com.psw.cta.utils.Constants.ASSET_BTC;
-import static com.psw.cta.utils.Constants.MIN_PROFIT_PERCENTAGE;
 
 import com.amazonaws.services.lambda.runtime.LambdaLogger;
 import com.psw.cta.adapter.BinanceAdapter;
@@ -59,7 +58,7 @@ public class RepeatTradingService {
     public void rebuyAllOrders(List<OrderWrapper> orderWrappers, ExchangeInfo exchangeInfo) {
         logger.log("***** ***** Rebuy all orders ***** *****");
         orderWrappers.stream()
-                     .filter(this::hasMinProfit)
+                     .filter(OrderWrapper::hasMinProfit)
                      .forEach(orderWrapper -> rebuySingleOrder(orderWrapper,
                                                                (binanceServiceParam, wrapper) -> true,
                                                                exchangeInfo));
@@ -109,15 +108,9 @@ public class RepeatTradingService {
      * @return whether order can be rebought
      */
     public boolean shouldBeRebought(OrderWrapper orderWrapper, BigDecimal myBtcBalance) {
-        return hasMinProfit(orderWrapper)
+        return orderWrapper.hasMinProfit()
                && isRemainingTimeLessZero(orderWrapper)
                && hasEnoughBtcAmount(myBtcBalance, orderWrapper);
-    }
-
-    private boolean hasMinProfit(OrderWrapper orderWrapper) {
-        return orderWrapper.getOrderPricePercentage()
-                           .subtract(orderWrapper.getPriceToSellPercentage())
-                           .compareTo(MIN_PROFIT_PERCENTAGE) > 0;
     }
 
     private boolean isRemainingTimeLessZero(OrderWrapper orderWrapper) {

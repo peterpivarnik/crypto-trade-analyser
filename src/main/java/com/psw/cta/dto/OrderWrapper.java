@@ -1,6 +1,7 @@
 package com.psw.cta.dto;
 
 import static com.psw.cta.utils.Constants.HUNDRED_PERCENT;
+import static com.psw.cta.utils.Constants.MIN_PROFIT_PERCENTAGE;
 import static com.psw.cta.utils.Constants.TWO;
 import static com.psw.cta.utils.LeastSquares.getRegression;
 import static java.lang.Math.sqrt;
@@ -263,6 +264,16 @@ public class OrderWrapper {
 
     public BigDecimal getOrderPricePercentage() {
         return orderPricePercentage;
+    }
+
+    /**
+     * Checks whether rebuying the order brings at least minimal profit.
+     *
+     * @return true if price to sell is far enough below order price
+     */
+    public boolean hasMinProfit() {
+        return orderPricePercentage.subtract(priceToSellPercentage)
+                                   .compareTo(MIN_PROFIT_PERCENTAGE) > 0;
     }
 
     public BigDecimal getPriceToSellPercentage() {

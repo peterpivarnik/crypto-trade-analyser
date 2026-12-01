@@ -116,7 +116,9 @@ public class ExtractService {
     public static boolean canBeExtracted(OrderWrapper orderWrapper) {
         return !isSmallPart(orderWrapper)
                && orderWrapper.getOrderPricePercentage().compareTo(MAX_ORDER_PRICE_PERCENTAGE_TO_EXTRACT) < 0
-               && !isGoingToBeSplit(orderWrapper);
+               && !isGoingToBeSplit(orderWrapper)
+               // Small part has the same price as the order, so it could be rebought only with min profit
+               && orderWrapper.hasMinProfit();
     }
 
     // Split is more important, extracting would hide the rest of the order from split

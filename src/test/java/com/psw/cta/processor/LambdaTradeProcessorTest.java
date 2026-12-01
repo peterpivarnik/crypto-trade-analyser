@@ -132,14 +132,14 @@ class LambdaTradeProcessorTest {
         tradeOldOrder("0.00011", "0.00019999");
 
         verify(cancelService).cancelTrade(any(), eq(exchangeInfo));
-        verify(extractService, never()).extractOnlyFirstOrder(any(), any());
+        verify(extractService, never()).extractOrders(any(), any());
     }
 
     @Test
     void shouldExtractOrderWhenBtcBalanceIsAtMinimum() {
         tradeOldOrder("0.00011", "0.0002");
 
-        verify(extractService).extractOnlyFirstOrder(any(), eq(exchangeInfo));
+        verify(extractService).extractOrders(any(), eq(exchangeInfo));
         verify(cancelService, never()).cancelTrade(any(), any());
     }
 
@@ -147,28 +147,28 @@ class LambdaTradeProcessorTest {
     void shouldExtractOrderWithoutWaitingForAllOrdersToBeOlderThanDay() {
         tradeOrder("0.00011", "10", "0.0002", "0.0011", 1L);
 
-        verify(extractService).extractOnlyFirstOrder(any(), eq(exchangeInfo));
+        verify(extractService).extractOrders(any(), eq(exchangeInfo));
     }
 
     @Test
     void shouldNotExtractOrderBelowMinOrderAmountToExtract() {
         tradeOrder("0.00011", "4.5", "0.0002", "0.000495", 1L);
 
-        verify(extractService, never()).extractOnlyFirstOrder(any(), any());
+        verify(extractService, never()).extractOrders(any(), any());
     }
 
     @Test
     void shouldExtractOrderAboveMinOrderAmountToExtract() {
         tradeOrder("0.00011", "4.6", "0.0002", "0.000506", 1L);
 
-        verify(extractService).extractOnlyFirstOrder(any(), eq(exchangeInfo));
+        verify(extractService).extractOrders(any(), eq(exchangeInfo));
     }
 
     @Test
     void shouldCancelTradeWhenBtcBalanceIsAboveMinimumButOrderIsTooSmallToExtractAndRebuy() {
         tradeOldOrder("0.00011", "2", "0.0002", "0.00022");
 
-        verify(extractService, never()).extractOnlyFirstOrder(any(), any());
+        verify(extractService, never()).extractOrders(any(), any());
         verify(cancelService).cancelTrade(any(), eq(exchangeInfo));
     }
 
@@ -213,33 +213,33 @@ class LambdaTradeProcessorTest {
     }
 
     @Test
-    void shouldContinueWithExtractWhenNoOrderIsBigEnoughToSplit() {
+    void shouldNotSplitNorExtractOrderWithLossOver20PercentWhenNoOrderIsBigEnoughToSplit() {
         tradeOldOrder("0.00013", "5", "0.001", "0.00065");
 
         verify(splitService, never()).splitOrderWithLowestOrderPrice(any(), any(), any(), any());
         verify(cryptoService, never()).getCryptos(any(), any());
-        verify(extractService).extractOnlyFirstOrder(any(), eq(exchangeInfo));
+        verify(extractService, never()).extractOrders(any(), any());
     }
 
     @Test
-    void shouldExtractMoreOrdersWhenThereIsOrderToExtract() {
-        tradeOldOrder("0.00012", "0.0035");
+    void shouldExtractOrderWhenThereIsOrderToExtract() {
+        tradeOldOrder("0.00012", "8", "0.0025", "0.00096");
 
-        verify(extractService).extractOrders(any(), any(), eq(exchangeInfo));
+        verify(extractService).extractOrders(any(), eq(exchangeInfo));
     }
 
     @Test
     void shouldNotExtractMoreOrdersWhenThereIsNoOrderToExtract() {
         tradeOldOrder("0.00011", "3", "0.0035", "0.01");
 
-        verify(extractService, never()).extractOrders(any(), any(), any());
+        verify(extractService, never()).extractOrders(any(), any());
     }
 
     @Test
     void shouldNotExtractFirstOrderWhenItIsTooSmall() {
         tradeOldOrder("0.00011", "2", "0.001", "0.01");
 
-        verify(extractService, never()).extractOnlyFirstOrder(any(), any());
+        verify(extractService, never()).extractOrders(any(), any());
     }
 
     @Test

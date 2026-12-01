@@ -32,7 +32,6 @@ import java.util.stream.Collectors;
 public class LambdaTradeProcessor extends MainTradeProcessor {
 
     private static final BigDecimal MIN_BTC_BALANCE_TO_EXTRACT = new BigDecimal("0.0002");
-    private static final BigDecimal MIN_BTC_BALANCE_TO_EXTRACT_MORE_ORDERS = new BigDecimal("0.003");
     private static final BigDecimal MIN_ORDER_PRICE_PERCENTAGE_TO_REBUY_HIGH_LOSS = new BigDecimal("30");
     private static final BigDecimal MIN_ORDER_PRICE_PERCENTAGE_TO_SELL_FORBIDDEN_ORDER = new BigDecimal("45");
     private static final BigDecimal MIN_ORDER_PRICE_PERCENTAGE_OF_ALL_ORDERS_TO_SPLIT = new BigDecimal("20");
@@ -131,6 +130,7 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
             }
             logger.log("No new crypto acquired, continuing with other trades");
         }
+        List<OrderWrapper> ordersToExtract = getOrdersToExtract(orderWrappers, myBtcBalance);
         if (shouldRebuyAllOrders(myBtcBalance, ordersAmount)) {
             repeatTradingService.rebuyAllOrders(orderWrappers, exchangeInfo);
         } else if (shouldRebuyOrderWithHighPricePercentage(orderWrappers, myBtcBalance)) {
@@ -149,10 +149,8 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
                                                         exchangeInfo,
                                                         getCryptos(exchangeInfo),
                                                         existingSymbols);
-        } else if (shouldExtractMoreOrders(orderWrappers, myBtcBalance)) {
-            extractService.extractOrders(orderWrappers, myBtcBalance, exchangeInfo);
-        } else if (shouldExtractOneOrder(orderWrappers, myBtcBalance)) {
-            extractService.extractOnlyFirstOrder(orderWrappers, exchangeInfo);
+        } else if (!ordersToExtract.isEmpty()) {
+            extractService.extractOrders(ordersToExtract, exchangeInfo);
         } else if (haveOrdersToSplitByOrderPricePercentage(orderWrappers)) {
             splitService.splitOrdersWithOrderPricePercGreaterThen10(orderWrappers,
                                                                     exchangeInfo,
@@ -241,26 +239,12 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
                                                                                       myBtcBalance));
     }
 
-    private boolean shouldExtractMoreOrders(List<OrderWrapper> orderWrappers, BigDecimal myBtcBalance) {
-        return allOlderThanDay(orderWrappers)
-               && haveEnoughBtcToExtractMoreOrders(myBtcBalance)
-               && orderWrappers.stream().anyMatch(ExtractService::canBeExtracted);
-    }
-
-    // No age check: only one order is extracted at a time, because its small part stays the order
-    // with the lowest loss and is too small to be extracted again until it is rebought a few times
-    private boolean shouldExtractOneOrder(List<OrderWrapper> orderWrappers, BigDecimal myBtcBalance) {
-        return !haveEnoughBtcToExtractMoreOrders(myBtcBalance)
-               && !isBtcBalanceBelowMinToExtract(myBtcBalance)
-               && ExtractService.canExtractFirstOrder(orderWrappers);
-    }
-
-    private boolean haveEnoughBtcToExtractMoreOrders(BigDecimal myBtcBalance) {
-        return myBtcBalance.compareTo(MIN_BTC_BALANCE_TO_EXTRACT_MORE_ORDERS) > 0;
-    }
-
-    private boolean isBtcBalanceBelowMinToExtract(BigDecimal myBtcBalance) {
-        return myBtcBalance.compareTo(MIN_BTC_BALANCE_TO_EXTRACT) < 0;
+    // No age check: small parts are extracted only up to the budget, running small parts are counted too
+    private List<OrderWrapper> getOrdersToExtract(List<OrderWrapper> orderWrappers, BigDecimal myBtcBalance) {
+        if (myBtcBalance.compareTo(MIN_BTC_BALANCE_TO_EXTRACT) < 0) {
+            return List.of();
+        }
+        return ExtractService.getOrdersToExtract(orderWrappers, myBtcBalance);
     }
 
     private boolean shouldRebuyOrderWithHighPricePercentage(List<OrderWrapper> orderWrappers,

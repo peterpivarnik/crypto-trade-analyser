@@ -18,6 +18,7 @@ import com.psw.cta.service.ForbiddenPairsService;
 import com.psw.cta.service.RepeatTradingService;
 import com.psw.cta.service.SplitService;
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,8 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
     private static final BigDecimal MIN_ORDER_PRICE_PERCENTAGE_TO_SELL_FORBIDDEN_ORDER = new BigDecimal("45");
     private static final BigDecimal MIN_ORDER_PRICE_PERCENTAGE_OF_ALL_ORDERS_TO_SPLIT = new BigDecimal("20");
     private static final BigDecimal MIN_BTC_TO_ORDERS_RATIO_TO_REBUY_ALL = new BigDecimal("3");
+    // 6 minutes in hours, orders rebought by the same rebuy of all orders are closer to each other
+    private static final BigDecimal MAX_ACTUAL_TIME_DIFFERENCE_OF_ONE_REBUY_ALL = new BigDecimal("0.1");
     private static final BigDecimal HOURS_IN_DAY = new BigDecimal("24");
 
     private final LambdaLogger logger;
@@ -131,7 +134,7 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
             logger.log("No new crypto acquired, continuing with other trades");
         }
         List<OrderWrapper> ordersToExtract = getOrdersToExtract(orderWrappers, myBtcBalance);
-        if (shouldRebuyAllOrders(myBtcBalance, ordersAmount)) {
+        if (shouldRebuyAllOrders(orderWrappers, myBtcBalance, ordersAmount)) {
             repeatTradingService.rebuyAllOrders(orderWrappers, exchangeInfo);
         } else if (shouldRebuyOrderWithHighPricePercentage(orderWrappers, myBtcBalance)) {
             orderWrappers.stream()
@@ -228,8 +231,28 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
         return uniqueOpenOrdersSize <= minOpenOrders;
     }
 
-    private boolean shouldRebuyAllOrders(BigDecimal myBtcBalance, BigDecimal ordersAmount) {
+    private boolean shouldRebuyAllOrders(List<OrderWrapper> orderWrappers,
+                                         BigDecimal myBtcBalance,
+                                         BigDecimal ordersAmount) {
+        return haveMuchMoreBtcThanOrders(myBtcBalance, ordersAmount)
+               && !wereAllOrdersToRebuyReboughtTogether(orderWrappers);
+    }
+
+    private boolean haveMuchMoreBtcThanOrders(BigDecimal myBtcBalance, BigDecimal ordersAmount) {
         return myBtcBalance.compareTo(ordersAmount.multiply(MIN_BTC_TO_ORDERS_RATIO_TO_REBUY_ALL)) > 0;
+    }
+
+    // Orders were rebought by the last rebuy of all orders, rebuying them again would double them every run
+    private boolean wereAllOrdersToRebuyReboughtTogether(List<OrderWrapper> orderWrappers) {
+        List<BigDecimal> actualTimes = orderWrappers.stream()
+                                                    .filter(OrderWrapper::hasMinProfit)
+                                                    .map(OrderWrapper::getActualWaitingTime)
+                                                    .toList();
+        if (actualTimes.isEmpty()) {
+            return true;
+        }
+        BigDecimal actualTimeDifference = Collections.max(actualTimes).subtract(Collections.min(actualTimes));
+        return actualTimeDifference.compareTo(MAX_ACTUAL_TIME_DIFFERENCE_OF_ONE_REBUY_ALL) < 0;
     }
 
     private boolean shouldRebuyAnyOrder(List<OrderWrapper> orderWrappers, BigDecimal myBtcBalance) {

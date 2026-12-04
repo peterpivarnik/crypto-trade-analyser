@@ -24,10 +24,12 @@ import com.psw.cta.service.ForbiddenPairsService;
 import com.psw.cta.service.RepeatTradingService;
 import com.psw.cta.service.SplitService;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -363,6 +365,58 @@ class LambdaTradeProcessorTest {
         verify(repeatTradingService).shouldBeRebought(wrapper.capture(), any());
         assertThat(wrapper.getValue().getQuantity()).isEqualByComparingTo("1");
         assertThat(wrapper.getValue().getRemainWaitingTime()).isNegative();
+    }
+
+    @Test
+    void shouldRebuyAllOrdersWhenOrdersWereNotReboughtTogether() {
+        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 0), order("BBBBTC", "0.00011", 60));
+
+        verify(repeatTradingService).rebuyAllOrders(any(), eq(exchangeInfo));
+    }
+
+    @Test
+    void shouldNotRebuyAllOrdersAgainWhenOrdersWereReboughtTogether() {
+        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 0), order("BBBBTC", "0.00011", 2));
+
+        verify(repeatTradingService, never()).rebuyAllOrders(any(), any());
+    }
+
+    @Test
+    void shouldNotRebuyAllOrdersAgainWhenOnlyOrderWithoutMinProfitIsOlder() {
+        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 0),
+                               order("BBBBTC", "0.00011", 2),
+                               order("CCCBTC", "0.0001", 600));
+
+        verify(repeatTradingService, never()).rebuyAllOrders(any(), any());
+    }
+
+    @Test
+    void shouldNotRebuyAllOrdersWithSingleOrder() {
+        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 600));
+
+        verify(repeatTradingService, never()).rebuyAllOrders(any(), any());
+    }
+
+    private void tradeOrdersWithMuchBtc(Order... orders) {
+        lenient().when(binanceAdapter.getCurrentPrice(anyString())).thenReturn(new BigDecimal("0.0001"));
+        Map<String, BigDecimal> totalAmounts = Arrays.stream(orders)
+                                                     .collect(Collectors.toMap(Order::getSymbol,
+                                                                               order -> new BigDecimal("0.0011")));
+        tradeProcessor.trade(List.of(orders),
+                             totalAmounts,
+                             BigDecimal.ONE,
+                             new BigDecimal("2"),
+                             exchangeInfo,
+                             orders.length,
+                             0);
+    }
+
+    private Order order(String symbol, String price, long ageInMinutes) {
+        Order order = order();
+        order.setSymbol(symbol);
+        order.setPrice(price);
+        order.setTime(System.currentTimeMillis() - ageInMinutes * 60_000L);
+        return order;
     }
 
     private Order symbolOrder(String price, String quantity) {

@@ -369,30 +369,30 @@ class LambdaTradeProcessorTest {
 
     @Test
     void shouldRebuyAllOrdersWhenOrdersWereNotReboughtTogether() {
-        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 0), order("BBBBTC", "0.00011", 60));
+        tradeOrdersWithMuchBtc(orderOfAge("AAABTC", "0.00011", 0), orderOfAge("BBBBTC", "0.00011", 60));
 
         verify(repeatTradingService).rebuyAllOrders(any(), eq(exchangeInfo));
     }
 
     @Test
     void shouldNotRebuyAllOrdersAgainWhenOrdersWereReboughtTogether() {
-        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 0), order("BBBBTC", "0.00011", 2));
+        tradeOrdersWithMuchBtc(orderOfAge("AAABTC", "0.00011", 0), orderOfAge("BBBBTC", "0.00011", 2));
 
         verify(repeatTradingService, never()).rebuyAllOrders(any(), any());
     }
 
     @Test
     void shouldNotRebuyAllOrdersAgainWhenOnlyOrderWithoutMinProfitIsOlder() {
-        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 0),
-                               order("BBBBTC", "0.00011", 2),
-                               order("CCCBTC", "0.0001", 600));
+        tradeOrdersWithMuchBtc(orderOfAge("AAABTC", "0.00011", 0),
+                               orderOfAge("BBBBTC", "0.00011", 2),
+                               orderOfAge("CCCBTC", "0.0001", 600));
 
         verify(repeatTradingService, never()).rebuyAllOrders(any(), any());
     }
 
     @Test
     void shouldNotRebuyAllOrdersWithSingleOrder() {
-        tradeOrdersWithMuchBtc(order("AAABTC", "0.00011", 600));
+        tradeOrdersWithMuchBtc(orderOfAge("AAABTC", "0.00011", 600));
 
         verify(repeatTradingService, never()).rebuyAllOrders(any(), any());
     }
@@ -411,7 +411,7 @@ class LambdaTradeProcessorTest {
                              0);
     }
 
-    private Order order(String symbol, String price, long ageInMinutes) {
+    private Order orderOfAge(String symbol, String price, long ageInMinutes) {
         Order order = order();
         order.setSymbol(symbol);
         order.setPrice(price);

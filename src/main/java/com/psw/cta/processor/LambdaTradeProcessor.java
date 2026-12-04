@@ -19,11 +19,13 @@ import com.psw.cta.service.RepeatTradingService;
 import com.psw.cta.service.SplitService;
 import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Trade service for AWS lambda that processes cryptocurrency trading operations.
@@ -40,6 +42,13 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
     // 6 minutes in hours, orders rebought by the same rebuy of all orders are closer to each other
     private static final BigDecimal MAX_ACTUAL_TIME_DIFFERENCE_OF_ONE_REBUY_ALL = new BigDecimal("0.1");
     private static final BigDecimal HOURS_IN_DAY = new BigDecimal("24");
+    // Rebought extracted part must grow over this amount before it can be extracted again
+    private static final BigDecimal MIN_ORDER_BTC_AMOUNT_TO_EXTRACT = new BigDecimal("0.0005");
+    private static final BigDecimal MAX_ORDER_PRICE_PERCENTAGE_TO_EXTRACT = new BigDecimal("20");
+    // Half of free BTC can be used by small parts, the rest stays for rebuying of bigger orders
+    private static final BigDecimal BTC_BALANCE_SHARE_FOR_SMALL_PARTS = new BigDecimal("0.5");
+    // Small part needs more rebuys with higher loss, every rebuy doubles its amount
+    private static final BigDecimal ESTIMATED_BTC_PER_LOSS_PERCENTAGE = new BigDecimal("0.0003");
 
     private final LambdaLogger logger;
     private final CryptoService cryptoService;
@@ -267,7 +276,74 @@ public class LambdaTradeProcessor extends MainTradeProcessor {
         if (myBtcBalance.compareTo(MIN_BTC_BALANCE_TO_EXTRACT) < 0) {
             return List.of();
         }
-        return ExtractService.getOrdersToExtract(orderWrappers, myBtcBalance);
+        List<OrderWrapper> runningSmallParts = getRunningSmallParts(orderWrappers);
+        List<OrderWrapper> candidates = getCandidatesSortedByLoss(orderWrappers);
+        BigDecimal budget = myBtcBalance.multiply(BTC_BALANCE_SHARE_FOR_SMALL_PARTS)
+                                        .subtract(getEstimatedBtc(runningSmallParts));
+        List<OrderWrapper> fittingOrders = getFirstOrdersFittingIntoBudget(candidates, budget);
+        if (fittingOrders.isEmpty() && runningSmallParts.isEmpty()) {
+            return candidates.stream()
+                             .limit(1)
+                             .toList();
+        }
+        return fittingOrders;
+    }
+
+    // Every next candidate has higher loss, so it costs more and cannot fit when the previous one did not
+    private List<OrderWrapper> getFirstOrdersFittingIntoBudget(List<OrderWrapper> candidates,
+                                                               BigDecimal budget) {
+        long numberOfFittingOrders = IntStream.rangeClosed(1, candidates.size())
+                                              .filter(count -> fitsIntoBudget(candidates.subList(0, count), budget))
+                                              .count();
+        return candidates.subList(0, (int) numberOfFittingOrders);
+    }
+
+    private List<OrderWrapper> getRunningSmallParts(List<OrderWrapper> orderWrappers) {
+        return orderWrappers.stream()
+                            .filter(this::isSmallPart)
+                            .toList();
+    }
+
+    private List<OrderWrapper> getCandidatesSortedByLoss(List<OrderWrapper> orderWrappers) {
+        return orderWrappers.stream()
+                            .filter(this::canBeExtracted)
+                            .sorted(Comparator.comparing(OrderWrapper::getOrderPricePercentage))
+                            .toList();
+    }
+
+    private boolean fitsIntoBudget(List<OrderWrapper> orders, BigDecimal budget) {
+        return getEstimatedBtc(orders).compareTo(budget) <= 0;
+    }
+
+    private BigDecimal getEstimatedBtc(List<OrderWrapper> smallParts) {
+        return smallParts.stream()
+                         .map(this::getEstimatedBtcForSmallPart)
+                         .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private boolean canBeExtracted(OrderWrapper orderWrapper) {
+        return !isSmallPart(orderWrapper)
+               && orderWrapper.getOrderPricePercentage().compareTo(MAX_ORDER_PRICE_PERCENTAGE_TO_EXTRACT) < 0
+               && !isGoingToBeSplit(orderWrapper)
+               // Small part has the same price as the order, so it could be rebought only with min profit
+               && orderWrapper.hasMinProfit();
+    }
+
+    // Split is more important, extracting would hide the rest of the order from split
+    private boolean isGoingToBeSplit(OrderWrapper orderWrapper) {
+        return orderWrapper.getOrderPricePercentage().compareTo(MIN_ORDER_PRICE_PERCENTAGE_TO_SPLIT) > 0
+               && SplitService.hasEnoughBtcAmountToSplit(orderWrapper);
+    }
+
+    // Every visible order up to this amount is small part, also small order created by split
+    private boolean isSmallPart(OrderWrapper orderWrapper) {
+        return orderWrapper.getOrderBtcAmount().compareTo(MIN_ORDER_BTC_AMOUNT_TO_EXTRACT) <= 0;
+    }
+
+    private BigDecimal getEstimatedBtcForSmallPart(OrderWrapper orderWrapper) {
+        return orderWrapper.getOrderPricePercentage()
+                           .max(BigDecimal.ZERO)
+                           .multiply(ESTIMATED_BTC_PER_LOSS_PERCENTAGE);
     }
 
     private boolean shouldRebuyOrderWithHighPricePercentage(List<OrderWrapper> orderWrappers,

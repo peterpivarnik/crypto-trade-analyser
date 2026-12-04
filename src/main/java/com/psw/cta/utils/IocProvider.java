@@ -54,9 +54,9 @@ public class IocProvider {
                                                   LambdaLogger logger,
                                                   List<String> forbiddenPairs) {
         BinanceApi binanceApi = createBinanceApi(apiKey, apiSecret);
-        BinanceClient binanceClient = createBinanceClient(binanceApi, logger);
-        BinanceAdapter binanceAdapter = createBinanceService(binanceClient, logger);
-        BnbTradeService bnbTradeService = createBnbTradeProcessor(binanceAdapter, logger);
+        BinanceClient binanceClient = new BinanceClient(logger, binanceApi);
+        BinanceAdapter binanceAdapter = new BinanceAdapter(binanceClient, logger);
+        BnbTradeService bnbTradeService = new BnbTradeService(binanceAdapter, logger);
         LambdaTradeProcessor tradeProcessor = createLambdaTradeProcessor(binanceAdapter, forbiddenPairs, logger);
         OrphanBalanceService orphanBalanceService = new OrphanBalanceService(binanceAdapter, logger);
         return new CryptoTrader(binanceAdapter, bnbTradeService, tradeProcessor, orphanBalanceService, logger);
@@ -72,10 +72,10 @@ public class IocProvider {
      */
     public static CryptoTrader createCryptoTrader(String apiKey, String apiSecret, LambdaLogger logger) {
         BinanceApi binanceApi = createBinanceApi(apiKey, apiSecret);
-        BinanceClient binanceClient = createBinanceClient(binanceApi, logger);
-        BinanceAdapter binanceAdapter = createBinanceService(binanceClient, logger);
-        BnbTradeService bnbTradeService = createBnbTradeProcessor(binanceAdapter, logger);
-        LocalTradeProcessor tradeProcessor = createLocalTradeProcessor(binanceAdapter, logger);
+        BinanceClient binanceClient = new BinanceClient(logger, binanceApi);
+        BinanceAdapter binanceAdapter = new BinanceAdapter(binanceClient, logger);
+        BnbTradeService bnbTradeService = new BnbTradeService(binanceAdapter, logger);
+        LocalTradeProcessor tradeProcessor = new LocalTradeProcessor(binanceAdapter, logger);
         OrphanBalanceService orphanBalanceService = new OrphanBalanceService(binanceAdapter, logger);
         return new CryptoTrader(binanceAdapter, bnbTradeService, tradeProcessor, orphanBalanceService, logger);
     }
@@ -102,18 +102,6 @@ public class IocProvider {
         return dispatcher;
     }
 
-    private static BinanceClient createBinanceClient(BinanceApi binanceApi, LambdaLogger logger) {
-        return new BinanceClient(logger, binanceApi);
-    }
-
-    private static BinanceAdapter createBinanceService(BinanceClient binanceClient, LambdaLogger logger) {
-        return new BinanceAdapter(binanceClient, logger);
-    }
-
-    private static BnbTradeService createBnbTradeProcessor(BinanceAdapter binanceAdapter, LambdaLogger logger) {
-        return new BnbTradeService(binanceAdapter, logger);
-    }
-
     private static LambdaTradeProcessor createLambdaTradeProcessor(BinanceAdapter binanceAdapter,
                                                                    List<String> forbiddenPairs,
                                                                    LambdaLogger logger) {
@@ -126,9 +114,5 @@ public class IocProvider {
                                         new CancelService(binanceAdapter, logger),
                                         new ForbiddenPairsService(binanceAdapter, forbiddenPairs, logger),
                                         logger);
-    }
-
-    private static LocalTradeProcessor createLocalTradeProcessor(BinanceAdapter binanceAdapter, LambdaLogger logger) {
-        return new LocalTradeProcessor(binanceAdapter, logger);
     }
 }
